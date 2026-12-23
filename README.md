@@ -77,6 +77,25 @@ handler.setFormatter(
 
 In this example, 30% of the secret will be masked. Adjust the `redact` value as needed to suit your requirements.
 
+### Masking timeouts
+Masking a text stops after `timeout_seconds` (3 by default). The text is then logged unmasked, so that no log is lost.
+If you prefer losing the text over logging a possible secret, set `withhold_on_timeout`. A note is logged in its place:
+
+```
+handler.setFormatter(
+    MaskerFormatter("%(asctime)s %(name)s %(levelname)s %(message)s",
+                    withhold_on_timeout=True))
+```
+
+### Masking text outside of logging
+Use `SecretMasker` to mask any string. Unlike the formatters, `mask_text` raises `TimeoutException` when masking times out.
+```
+from maskerlogger import SecretMasker
+
+masker = SecretMasker(redact=90)
+masker.mask_text("password=Hunter1!")
+```
+
 ## The Config File
 
 Here's where the magic happens!
