@@ -3192,7 +3192,7 @@ keywords = ["zendesk"]
 [[rules]]
 id = "any-value-after-secret-key"
 description = "Detected a value assigned to a secret-like key, whatever its length or symbols."
-regex = '''(?i)(?:passw(?:or)?d|pwd|secret|token|api[_-]?key|auth(?!or(?!i[sz]))|credential|creds)[\w-]{0,20}\\?["']?\s*[:=]\s*(?:(?:bearer|basic|token|apikey|digest|negotiate)\s+)?(?:\\"((?:[^"\\]|\\[^"])+)\\"|"((?:[^"\\]|\\.)+)"|'((?:[^'\\]|\\.)+)'|((?:(?!\\?"[,}\]])[^\s&,;]|&(?![\w.\[\]-]+=)|,(?!\\?["']|[\w.-]+=)|;(?![\w.-]+=))+))'''
+regex = '''(?i)(?:passw(?:or)?d|pwd|secret|token|api[_-]?key|(?<!o)auth(?:ori[sz]ation)?|credentials?|creds)(?:[_-]?access)?(?:[_-]?key)?\d{0,2}\\?["']?\s*[:=]\s*(?:(?:bearer|basic|token|apikey|digest|negotiate)\s+)?(?:\\"((?:[^"\\]|\\[^"])+)\\"|"((?!")[^"\\]*(?:\\.[^"\\]*)*)"|'((?!')[^'\\]*(?:\\.[^'\\]*)*)'|((?:[^\s&,;"\\]+|(?!\\?"[,}\]])["\\]|&(?![\w.\[\]-]+=)|,(?!\\?["']|[\w.-]+=)|;(?![\w.-]+=))+))'''
 keywords = [
     "passw",
     "pwd",

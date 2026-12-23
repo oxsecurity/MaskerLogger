@@ -1,6 +1,7 @@
 import json
 import logging
 import sys
+import tracemalloc
 from collections.abc import Callable
 from io import StringIO
 
@@ -24,7 +25,7 @@ def masker() -> SecretMasker:
     return SecretMasker(redact=REDACT_PERCENT)
 
 
-def make_record(message: str, *args: object) -> logging.LogRecord:
+def make_record(message: object, *args: object) -> logging.LogRecord:
     return logging.LogRecord("test", logging.INFO, __file__, 0, message, args, None)
 
 
@@ -89,6 +90,12 @@ def test_value_after_secret_key_is_masked_whatever_its_length_or_symbols(
         "author: John Smith",
         "authors: John Smith",
         "author_name=John",
+        "max_tokens=4096",
+        "output_tokens=88",
+        "authenticated: true",
+        "401 Unauthorized: invalid credentials",
+        "secret_id=prod/db",
+        "oauth: enabled",
     ],
 )
 def test_text_without_a_secret_assignment_is_unchanged(masker: SecretMasker, message: str) -> None:
@@ -132,6 +139,21 @@ def test_every_secret_in_half_a_megabyte_of_text_is_masked(masker: SecretMasker)
     assert [secret for secret in secrets if secret in masked] == []
 
 
+def test_masking_a_one_megabyte_value_does_not_use_memory_per_character(
+    masker: SecretMasker,
+) -> None:
+    rule = next(iter(masker.regex_matcher.keyword_to_patterns["passw"]))
+    text = "password=" + "aB3!" * 250_000
+
+    tracemalloc.start()
+    matches = list(rule.finditer(text))
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert matches[0].end() == len(text)
+    assert peak_bytes < len(text)
+
+
 def test_mask_text_raises_when_masking_times_out() -> None:
     with pytest.raises(TimeoutException):
         SecretMasker(timeout_seconds=0.0001).mask_text("password=Hunter1! " * 20_000)
@@ -170,6 +192,35 @@ def test_secrets_stay_masked_when_arguments_do_not_match_the_message(
     assert "Hunter1!" not in everything_printed
     assert "S3cond!arg" not in everything_printed
     assert "password=******** %s (log arguments withheld" in stream.getvalue()
+
+
+@BOTH_FORMATTERS
+@pytest.mark.parametrize("message", [ValueError("password=Hunter1!"), {"password": "Hunter1!"}])
+def test_message_that_is_not_text_is_masked(
+    formatter_class: FormatterClass, message: object, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stream = StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(formatter_class("%(message)s"))
+
+    handler.handle(make_record(message))
+
+    assert "password" in stream.getvalue()
+    assert "********" in stream.getvalue()
+    assert "Hunter1!" not in stream.getvalue() + capsys.readouterr().err
+
+
+@BOTH_FORMATTERS
+def test_message_and_arguments_without_secrets_are_kept_for_other_handlers(
+    formatter_class: FormatterClass,
+) -> None:
+    record = make_record("%s logged in from %s", "bob", "127.0.0.1")
+
+    output = formatter_class("%(message)s").format(record)
+
+    assert "bob logged in from 127.0.0.1" in output
+    assert record.msg == "%s logged in from %s"
+    assert record.args == ("bob", "127.0.0.1")
 
 
 @BOTH_FORMATTERS

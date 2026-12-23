@@ -37,17 +37,6 @@ class AbstractMaskedLogger(SecretMasker, ABC):  # noqa B024
         super().__init__(regex_config_path, redact, timeout_seconds)
         self.withhold_on_timeout = withhold_on_timeout
 
-    @staticmethod
-    def _fill_in_args(record: logging.LogRecord) -> None:
-        """Merge the arguments into the message, so that secrets passed as arguments are masked."""
-        if not record.args:
-            return
-        try:
-            record.msg = record.getMessage()
-        except Exception:
-            record.msg = f"{record.msg} (log arguments withheld, they do not match the message)"
-        record.args = None
-
     def _mask_or_handle_timeout(self, text: str, description: str) -> str:
         """Mask the text. On timeout return it unmasked, or a note if withhold_on_timeout is set."""
         try:
@@ -57,10 +46,26 @@ class AbstractMaskedLogger(SecretMasker, ABC):  # noqa B024
                 return f"{description} withheld, masking it timed out ({len(text)} characters)"
             return text
 
+    def _mask_message(self, record: logging.LogRecord) -> None:
+        """Mask the message with its arguments filled in.
+
+        A text message without secrets keeps its arguments, for handlers that need them.
+        """
+        try:
+            message = record.getMessage()
+        except Exception:
+            record.msg = f"{record.msg} (log arguments withheld, they do not match the message)"
+            record.args = None
+            message = record.msg
+
+        masked_message = self._mask_or_handle_timeout(message, "log message")
+        if masked_message != message or not isinstance(record.msg, str):
+            record.msg = masked_message
+            record.args = None
+
     def _mask_sensitive_data(self, record: logging.LogRecord) -> None:
         """Applies masking to the sensitive data in the log message and traceback."""
-        self._fill_in_args(record)
-        record.msg = self._mask_or_handle_timeout(record.msg, "log message")
+        self._mask_message(record)
 
         if record.exc_text:
             record.exc_text = self._mask_or_handle_timeout(record.exc_text, "traceback")
